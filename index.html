@@ -12450,12 +12450,12 @@
               addRing(r2, c2, '#ff6b4a', cellSize * 2.2);
               for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
                 const rr = r2 + dr, cc = c2 + dc;
-                if (rr >= 0 && rr < N && cc >= 0 && cc < N) grid[rr][cc] = null;
+                if (rr >= 0 && rr < N && cc >= 0 && cc < N && grid[rr][cc]) { const _c = grid[rr][cc]; if (_c.type >= 0) { spawnParticles(rr, cc, TILES[_c.type].bg1, 6); goals.forEach(g => { if (g.type === _c.type) g.cur++; }); } if (iceGrid[rr] && iceGrid[rr][cc] > 0) { iceGrid[rr][cc] = 0; goals.forEach(g => { if (g.isIce) g.cur++; }); } if (window._carpetGrid && window._carpetGrid[rr] && window._carpetGrid[rr][cc] > 0) { window._carpetGrid[rr][cc] = 0; goals.forEach(g => { if (g.isCarpet) g.cur++; }); } score += 35; grid[rr][cc] = null; }
               }
             } else {
               addBeam('h', r2, '#ffe066'); addBeam('v', c2, '#ffe066');
-              for (let cc = 0; cc < N; cc++) grid[r2][cc] = null;
-              for (let rr = 0; rr < N; rr++) grid[rr][c2] = null;
+              for (let cc = 0; cc < N; cc++) if (grid[r2][cc]) { const _c = grid[r2][cc]; if (_c.type >= 0) goals.forEach(g => { if (g.type === _c.type) g.cur++; }); if (iceGrid[r2] && iceGrid[r2][cc] > 0) { iceGrid[r2][cc] = 0; goals.forEach(g => { if (g.isIce) g.cur++; }); } score += 30; grid[r2][cc] = null; }
+              for (let rr = 0; rr < N; rr++) if (grid[rr][c2]) { const _c = grid[rr][c2]; if (_c.type >= 0) goals.forEach(g => { if (g.type === _c.type) g.cur++; }); if (iceGrid[rr] && iceGrid[rr][c2] > 0) { iceGrid[rr][c2] = 0; goals.forEach(g => { if (g.isIce) g.cur++; }); } score += 30; grid[rr][c2] = null; }
             }
           }
           spawnFloatText(r2, c2, isPP ? 'ЭСКАДРА ✈️' : 'СУПЕР ✈️', '#ffe066');
@@ -12507,6 +12507,17 @@
               spawnParticles(rr, cc, TILES[cell.type].bg1, 7);
               goals.forEach(g => { if (g.type === cell.type) g.cur++; });
             }
+            if (iceGrid[rr] && iceGrid[rr][cc] > 0) {
+              iceGrid[rr][cc] = 0;
+              goals.forEach(g => { if (g.isIce) g.cur++; });
+              spawnParticles(rr, cc, '#a8e6ff', 10);
+              score += 40;
+            }
+            if (window._carpetGrid && window._carpetGrid[rr] && window._carpetGrid[rr][cc] > 0) {
+              window._carpetGrid[rr][cc] = 0;
+              goals.forEach(g => { if (g.isCarpet) g.cur++; });
+              score += 35;
+            }
             score += 45;
             grid[rr][cc] = null;
           }
@@ -12533,7 +12544,7 @@
                 spawnParticles(r, c, TILES[cell.type].bg1, 6);
                 goals.forEach(g => { if (g.type === cell.type) g.cur++; });
               }
-              if (typeof iceGrid !== 'undefined' && iceGrid[r] && iceGrid[r][c] > 0) iceGrid[r][c]--;
+              if (typeof iceGrid !== 'undefined' && iceGrid[r] && iceGrid[r][c] > 0) { iceGrid[r][c] = 0; goals.forEach(g => { if (g.isIce) g.cur++; }); score += 40; }
               if (typeof crateGrid !== 'undefined' && crateGrid[r] && crateGrid[r][c] > 0) crateGrid[r][c]--;
               score += 55;
               grid[r][c] = null;
@@ -12558,6 +12569,16 @@
           if (grid[r][c] && grid[r][c].type === targetType) {
             spawnParticles(r, c, TILES[targetType].bg1, 10);
             goals.forEach(g => { if (g.type === targetType) g.cur++; });
+            if (iceGrid[r] && iceGrid[r][c] > 0) {
+              iceGrid[r][c] = 0;
+              goals.forEach(g => { if (g.isIce) g.cur++; });
+              score += 40;
+            }
+            if (window._carpetGrid && window._carpetGrid[r] && window._carpetGrid[r][c] > 0) {
+              window._carpetGrid[r][c] = 0;
+              goals.forEach(g => { if (g.isCarpet) g.cur++; });
+              score += 35;
+            }
             score += 40;
             grid[r][c] = null;
           }
@@ -12612,6 +12633,19 @@
 
     function checkMatchEnd() {
       if (levelEnded) return;
+      // Anti-softlock safety: if zero ice/carpet remain on the board, mark their goals complete
+      for (const g of goals) {
+        if (g.isIce && g.cur < g.target) {
+          let remIce = 0;
+          for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (iceGrid[r] && iceGrid[r][c] > 0) remIce++;
+          if (remIce === 0) g.cur = g.target;
+        }
+        if (g.isCarpet && g.cur < g.target && window._carpetGrid) {
+          let remCap = 0;
+          for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (window._carpetGrid[r] && window._carpetGrid[r][c] > 0) remCap++;
+          if (remCap === 0) g.cur = g.target;
+        }
+      }
       const won = goals.every(g => g.cur >= g.target);
       if (won) {
         const origMoves = movesLeft;
@@ -12647,9 +12681,9 @@
         sfxLose();
         $('resHead').textContent = 'Ходы закончились';
         $('resStars').textContent = '😅';
-        $('resText').textContent = `Докупить +5 ходов или выйти? (Выход: -1 ❤️)`;
+        $('resText').textContent = `Докупить +5 ходов или попробовать снова?`;
         $('resExtraMovesBtn').style.display = state.coins >= 150 ? 'inline-block' : 'none';
-        $('resPrimaryBtn').textContent = 'Выйти (-1 ❤️)';
+        $('resPrimaryBtn').textContent = 'В квартиру';
         $('resNextBtn').style.display = 'none';
         openSheet('resultModal');
       }
@@ -12722,6 +12756,7 @@
       const cell = getCellFromPointer(e);
       if (!cell) return;
       if (hammerArmed) {
+        if (typeof isHoleCell === 'function' && isHoleCell(cell.r, cell.c)) return;
         hammerArmed = false;
         if (state.hammers > 0) state.hammers--;
         else if (state.coins >= 80) state.coins -= 80;
